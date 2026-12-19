@@ -86,7 +86,7 @@ Apache 用户可依赖仓库自带的根目录 `.htaccess`、`i/.htaccess`、`ve
 - Apache：挡 `.env` / `database.db` / 日志 / `.git` / `vendor`；`i/` 禁执行 PHP
 - Nginx：见上方「伪静态」完整示例（`.htaccess` 对 Nginx 无效）
 - 登录失败有 IP 限速；登录成功会刷新 Session，缓解会话固定
-- 本地存储建议配置 `local_cdn_domain`，避免依赖可伪造的 Host 头
+- 建议配置 `.env` 的 `APP_URL` 或后台 `local_cdn_domain`，避免本地存储图片 URL 被 Host 头影响
 - 开启 `ALLOW_PASSWORD_RESET` 时务必同时设置 `PASSWORD_RESET_KEY`，用完立即关闭
 - MySQL→SQLite 迁移完成后请删除或移走 `migrate.php`
 
@@ -97,6 +97,9 @@ Apache 用户可依赖仓库自带的根目录 `.htaccess`、`i/.htaccess`、`ve
 安装完成后，系统会在根目录生成 `.env` 文件，包含以下配置：
 
 ```env
+# 站点公网地址（建议配置，避免本地存储图片 URL 被 Host 头影响）
+APP_URL = https://your-domain.com
+
 # 演示模式配置
 # 开启后：首页和设置页面会显示演示站点提示、禁止保存设置修改、所有图片公开可见且可能被删除
 DEMO_MODE = false
@@ -104,9 +107,8 @@ DEMO_MODE = false
 # 密码重置功能（默认关闭）
 # 使用方法：
 # 1. 将下方的 false 改为 true
-# 2. 访问登录页面，点击「忘记密码」重置密码
-# 3. 重置完成后立即改回 false
-# 警告：开启后任何人都可以重置管理员密码！
+# 2. （推荐）设置 PASSWORD_RESET_KEY
+# 3. 访问登录页面重置，完成后立即改回 false
 ALLOW_PASSWORD_RESET = false
 PASSWORD_RESET_KEY =
 ```

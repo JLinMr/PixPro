@@ -156,6 +156,12 @@ function resolvePublicHost(): string {
 }
 
 function resolvePublicBaseUrl(): string {
+    // 优先固定公网地址，避免 Host 头被伪造写入图片 URL
+    $appUrl = trim($_ENV['APP_URL'] ?? '');
+    if ($appUrl !== '') {
+        return rtrim($appUrl, '/');
+    }
+
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
         || ((int)($_SERVER['SERVER_PORT'] ?? 0) === 443);
 

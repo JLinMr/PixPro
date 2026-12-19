@@ -113,6 +113,10 @@ function handleAdminUser($pdo) {
 
 function saveConfig() {
     $content = <<<ENV
+# 站点公网地址（强烈建议配置；未配置时可能被 Host 头影响本地存储图片 URL）
+# 例：https://img.example.com 或 http://127.0.0.1:8080
+APP_URL =
+
 # 演示模式配置
 # 开启后：首页和设置页面会显示演示站点提示、禁止保存设置修改、所有图片公开可见且可能被删除
 DEMO_MODE = false
