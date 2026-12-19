@@ -149,6 +149,11 @@ if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
     exit;
 }
 
+if (($_ENV['ALLOW_MIGRATE'] ?? 'false') !== 'true') {
+    http_response_code(403);
+    exit('迁移未启用。请在 .env 中设置 ALLOW_MIGRATE = true，迁移完成后删除 migrate.php 并改回 false。');
+}
+
 // 执行迁移
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $step === 1) {
     try {

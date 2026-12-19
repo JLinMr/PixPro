@@ -9,7 +9,7 @@ if (!isset($_SESSION['loggedin']) || !$_SESSION['loggedin']) {
 
 require_once '../includes/bootstrap.php';
 require_once '../includes/http.php';
-require_once 'settings.php';
+require_once 'settings_lib.php';
 require 'pagination.php';
 
 $db = Database::getInstance();

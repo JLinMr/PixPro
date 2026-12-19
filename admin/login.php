@@ -6,6 +6,9 @@ $db = Database::getInstance();
 $allowPasswordReset = ($_ENV['ALLOW_PASSWORD_RESET'] ?? 'false') === 'true';
 $isDemoMode = ($_ENV['DEMO_MODE'] ?? 'false') === 'true';
 
+$passwordResetKey = trim($_ENV['PASSWORD_RESET_KEY'] ?? '');
+$requireResetKey = $allowPasswordReset && $passwordResetKey !== '';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_once '../includes/http.php';
 
@@ -17,10 +20,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $uri = strtok($_SERVER['REQUEST_URI'], '?');
 
     $setLoggedIn = static function (array $user): void {
+        session_regenerate_id(true);
         $_SESSION['loggedin'] = true;
         $_SESSION['username'] = $user['username'];
         $_SESSION['user_id'] = $user['id'];
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        clearAuthFailures();
     };
+
+    if (in_array($action, ['login', 'reset'], true)) {
+        assertAuthRateLimit();
+    }
 
     if ($action === 'login') {
         $stmt = $pdo->prepare('SELECT * FROM users WHERE username = ?');
@@ -31,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $success = true;
             $redirect = $uri;
         } else {
+            recordAuthFailure();
             $message = '用户名或密码无效';
         }
     } elseif ($action === 'demo_login' && $isDemoMode) {
@@ -47,8 +58,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $username = $_POST['username'] ?? '';
         $newPassword = $_POST['new_password'] ?? '';
         $confirmPassword = $_POST['confirm_password'] ?? '';
+        $resetKey = $_POST['reset_key'] ?? '';
 
-        if (!$username || !$newPassword || !$confirmPassword) {
+        if ($requireResetKey && !hash_equals($passwordResetKey, (string)$resetKey)) {
+            recordAuthFailure();
+            $message = '重置密钥无效';
+        } elseif (!$username || !$newPassword || !$confirmPassword) {
             $message = '请填写所有字段';
         } elseif ($newPassword !== $confirmPassword) {
             $message = '两次输入的密码不一致';
@@ -61,12 +76,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($user = $stmt->fetch(PDO::FETCH_ASSOC)) {
                 $stmt = $pdo->prepare('UPDATE users SET password = ? WHERE id = ?');
                 if ($stmt->execute([password_hash($newPassword, PASSWORD_DEFAULT), $user['id']])) {
+                    clearAuthFailures();
                     $success = true;
                     $message = '密码重置成功，请使用新密码登录';
                 } else {
                     $message = '重置失败';
                 }
             } else {
+                recordAuthFailure();
                 $message = '用户名不存在';
             }
         }
@@ -132,7 +149,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <h2>重置密码</h2>
             <div class="security-warning">
                 <strong>⚠️ 安全提示</strong>
-                密码重置功能已开启。为了系统安全，请在完成密码重置后，立即在 .env 文件中将 ALLOW_PASSWORD_RESET 设置为 false 以关闭此功能。
+                密码重置功能已开启。完成后请立即将 ALLOW_PASSWORD_RESET 改回 false。
+                <?php if ($requireResetKey): ?>建议同时配置 PASSWORD_RESET_KEY，重置时需填写该密钥。<?php endif; ?>
             </div>
             <form method="post">
                 <input type="hidden" name="action" value="reset">
@@ -140,6 +158,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label for="username">用户名：</label>
                     <input type="text" class="glass-input" name="username" required placeholder="请输入要重置密码的用户名">
                 </div>
+                <?php if ($requireResetKey): ?>
+                <div class="form-group">
+                    <label for="reset_key">重置密钥：</label>
+                    <input type="password" class="glass-input" name="reset_key" required placeholder="与 .env 中 PASSWORD_RESET_KEY 一致" autocomplete="off">
+                </div>
+                <?php endif; ?>
                 <div class="form-group">
                     <label for="new_password">新密码：</label>
                     <div class="password-input-wrapper">

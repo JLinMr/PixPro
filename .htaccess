@@ -1,0 +1,26 @@
+# 拒绝直接下载敏感文件 / 源码目录（Apache）
+<IfModule mod_authz_core.c>
+    <FilesMatch "(?i)^(\.env|database\.db|上传日志\.txt)(\..*)?$">
+        Require all denied
+    </FilesMatch>
+    <FilesMatch "(?i)^database\.db-.*$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+    <FilesMatch "(?i)^(\.env|database\.db|上传日志\.txt)(\..*)?$">
+        Order allow,deny
+        Deny from all
+    </FilesMatch>
+    <FilesMatch "(?i)^database\.db-.*$">
+        Order allow,deny
+        Deny from all
+    </FilesMatch>
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule (^|/)\.git(/|$) - [F,L]
+    RewriteRule ^vendor(/|$) - [F,L]
+    RewriteRule ^composer\.(json|lock)$ - [F,L]
+</IfModule>

@@ -182,17 +182,14 @@ function getImageDimensions($finalFilePath) {
 }
 
 function detectMimeType($file) {
-    $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-
-    $extensionMimeMap = [
-        'jpg' => 'image/jpeg',
-        'jpeg' => 'image/jpeg',
-        'png' => 'image/png',
-        'gif' => 'image/gif',
-        'webp' => 'image/webp',
+    // 后缀只由内容 MIME 决定，忽略客户端文件名（防止 shell.php 伪装成图片）
+    $mimeToExt = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/gif' => 'gif',
+        'image/webp' => 'webp',
     ];
 
-    $allowedTypes = array_values($extensionMimeMap);
     $detectedMime = null;
 
     if (function_exists('finfo_open') && is_uploaded_file($file['tmp_name'])) {
@@ -209,38 +206,29 @@ function detectMimeType($file) {
         }
     }
 
-    if ($extension === 'svg' || $extension === 'svgz' || $detectedMime === 'image/svg+xml') {
-        return ['image/svg+xml', $extension];
+    if ($detectedMime === 'image/svg+xml') {
+        return ['image/svg+xml', null];
     }
 
-    if ($detectedMime && in_array($detectedMime, $allowedTypes, true)) {
-        $mimeType = $detectedMime;
-    } elseif (isset($extensionMimeMap[$extension])) {
-        $mimeType = $extensionMimeMap[$extension];
-    } else {
-        $mimeType = 'application/octet-stream';
+    if ($detectedMime && isset($mimeToExt[$detectedMime])) {
+        return [$detectedMime, $mimeToExt[$detectedMime]];
     }
 
-    return [$mimeType, $extension];
+    return [null, null];
 }
 
 function validateFile($file) {
-    $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/octet-stream'];
     [$mimeType, $extension] = detectMimeType($file);
 
-    if ($mimeType === 'image/svg+xml' || in_array($extension, ['svg', 'svgz'], true)) {
+    if ($mimeType === 'image/svg+xml') {
         uploadFailExit('不支持 SVG 格式');
     }
 
-    if (!in_array($mimeType, $allowedTypes)) {
+    if ($mimeType === null || $extension === null) {
         uploadFailExit('不支持的文件类型');
     }
 
-    $isValidImage = ($mimeType === 'application/octet-stream')
-        ? imagecreatefromstring(file_get_contents($file['tmp_name'])) !== false
-        : getimagesize($file['tmp_name']) !== false;
-
-    if (!$isValidImage) {
+    if (getimagesize($file['tmp_name']) === false) {
         uploadFailExit('文件不是有效的图片');
     }
 
@@ -263,8 +251,7 @@ function handleUploadedFile($file) {
     }
 
     $randomFileName = str_pad(mt_rand(0, 999999), 6, '0', STR_PAD_LEFT);
-    $ext = $extension ?: (['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'][$mimeType] ?? 'jpg');
-    $newFilePath = $datePath . '/' . $randomFileName . '.' . $ext;
+    $newFilePath = $datePath . '/' . $randomFileName . '.' . $extension;
 
     if (!move_uploaded_file($file['tmp_name'], $newFilePath)) {
         uploadFailExit('文件上传失败');

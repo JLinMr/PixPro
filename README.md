@@ -48,11 +48,22 @@
 
 > 兼容了Twikoo的兰空图床格式，所以可以直接使用兰空图床的配置
 
-### 1. 伪静态配置
-
-添加以下重写规则到你的 Nginx 配置或伪静态配置中：
+### 1. Nginx 伪静态（Twikoo 上传 + 敏感文件防护）
 
 ```nginx
+# 敏感文件 / 源码目录不可直链
+location ~ /\.env { deny all; return 403; }
+location ~* /(database\.db|上传日志\.txt)$ { deny all; return 403; }
+location ~ /\.git { deny all; return 403; }
+location ^~ /vendor/ { deny all; return 403; }
+location ~* ^/composer\.(json|lock)$ { deny all; return 403; }
+
+# 上传目录禁止执行 PHP
+location ^~ /i/ {
+    location ~ \.php$ { deny all; return 403; }
+}
+
+# Twikoo / 兰空兼容上传接口
 location / {
     if (!-e $request_filename) {
         rewrite ^/api/v1/upload$ /api.php last;
@@ -60,12 +71,24 @@ location / {
 }
 ```
 
-### 2. TWikoo 后台配置
+Apache 用户可依赖仓库自带的根目录 `.htaccess`、`i/.htaccess`、`vendor/.htaccess`。
 
-参考兰空图床的配置即可，在 TWikoo 管理面板中设置以下参数：
+### 2. Twikoo 后台配置
+
+参考兰空图床的配置即可，在 Twikoo 管理面板中设置以下参数：
 
 - `IMAGE_CDN`：设置为你的图床域名，例如 `https://your-domain.com/`
 - `IMAGE_CDN_TOKEN`：设置为你的图床 Token
+
+## 🔒 安全说明
+
+- 上传后缀只认文件内容 MIME，不再用客户端文件名
+- Apache：挡 `.env` / `database.db` / 日志 / `.git` / `vendor`；`i/` 禁执行 PHP
+- Nginx：见上方「伪静态」完整示例（`.htaccess` 对 Nginx 无效）
+- 登录失败有 IP 限速；登录成功会刷新 Session，缓解会话固定
+- 本地存储建议配置 `local_cdn_domain`，避免依赖可伪造的 Host 头
+- 开启 `ALLOW_PASSWORD_RESET` 时务必同时设置 `PASSWORD_RESET_KEY`，用完立即关闭
+- MySQL→SQLite 迁移完成后请删除或移走 `migrate.php`
 
 ## 🔧 配置说明
 
@@ -85,6 +108,7 @@ DEMO_MODE = false
 # 3. 重置完成后立即改回 false
 # 警告：开启后任何人都可以重置管理员密码！
 ALLOW_PASSWORD_RESET = false
+PASSWORD_RESET_KEY =
 ```
 
 ## 🔌 Typora 集成

@@ -7,8 +7,9 @@ database.db
 database.db.*
 *.sql
 
-# 上传的图片和缓存
-/i/
+# 上传的图片（保留防护规则）
+/i/*
+!/i/.htaccess
 
 # IDE和编辑器文件
 .idea/

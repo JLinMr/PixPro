@@ -127,6 +127,92 @@ function getClientIp() {
     return trim(explode(',', $ip)[0]);
 }
 
+function isTrustedProxyRequest(): bool {
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    $trustedProxies = array_filter(array_map('trim', explode(',', $_ENV['TRUSTED_PROXIES'] ?? '')));
+    return $trustedProxies && in_array($ip, $trustedProxies, true);
+}
+
+/** 用于拼公开 URL 的 Host，拒绝异常 Host 头 */
+function resolvePublicHost(): string {
+    $candidates = [
+        $_SERVER['HTTP_HOST'] ?? '',
+        $_SERVER['SERVER_NAME'] ?? '',
+        'localhost',
+    ];
+
+    foreach ($candidates as $host) {
+        $host = strtolower(trim($host));
+        if ($host === '') {
+            continue;
+        }
+        // 仅允许主机名或主机名:端口
+        if (preg_match('/^[a-z0-9.-]+(?::\d{1,5})?$/i', $host)) {
+            return $host;
+        }
+    }
+
+    return 'localhost';
+}
+
+function resolvePublicBaseUrl(): string {
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ((int)($_SERVER['SERVER_PORT'] ?? 0) === 443);
+
+    if (!$https && isTrustedProxyRequest() && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') {
+        $https = true;
+    }
+
+    return ($https ? 'https' : 'http') . '://' . resolvePublicHost();
+}
+
+/** 登录 / 重置密码：按 IP 限速（默认 15 分钟内最多 8 次失败） */
+function assertAuthRateLimit(int $maxAttempts = 8, int $windowSeconds = 900): void {
+    $file = sys_get_temp_dir() . '/pixpro_auth_' . hash('sha256', getClientIp());
+    $now = time();
+    $attempts = [];
+
+    if (is_file($file)) {
+        $raw = @file_get_contents($file);
+        $decoded = $raw !== false ? json_decode($raw, true) : null;
+        if (is_array($decoded)) {
+            $attempts = array_values(array_filter($decoded, static function ($ts) use ($now, $windowSeconds) {
+                return is_int($ts) && ($now - $ts) < $windowSeconds;
+            }));
+        }
+    }
+
+    if (count($attempts) >= $maxAttempts) {
+        jsonExit(['success' => false, 'message' => '尝试次数过多，请稍后再试'], 429);
+    }
+}
+
+function recordAuthFailure(): void {
+    $file = sys_get_temp_dir() . '/pixpro_auth_' . hash('sha256', getClientIp());
+    $now = time();
+    $attempts = [];
+
+    if (is_file($file)) {
+        $raw = @file_get_contents($file);
+        $decoded = $raw !== false ? json_decode($raw, true) : null;
+        if (is_array($decoded)) {
+            $attempts = array_values(array_filter($decoded, static function ($ts) use ($now) {
+                return is_int($ts) && ($now - $ts) < 900;
+            }));
+        }
+    }
+
+    $attempts[] = $now;
+    @file_put_contents($file, json_encode($attempts), LOCK_EX);
+}
+
+function clearAuthFailures(): void {
+    $file = sys_get_temp_dir() . '/pixpro_auth_' . hash('sha256', getClientIp());
+    if (is_file($file)) {
+        @unlink($file);
+    }
+}
+
 function resolveUploadUserId($pdo) {
     if (!empty($_SESSION['user_id'])) {
         return (int)$_SESSION['user_id'];
@@ -138,7 +224,9 @@ function resolveUploadUserId($pdo) {
 
 function generateFileUrl($storage, $config, $filePath, $s3Result = null) {
     if ($storage === 'local') {
-        $domain = $config['local_cdn_domain'] ?: ('https://' . $_SERVER['HTTP_HOST']);
+        $domain = !empty($config['local_cdn_domain'])
+            ? rtrim($config['local_cdn_domain'], '/')
+            : resolvePublicBaseUrl();
     } elseif ($storage === 'oss') {
         $domain = $config['oss_cdn_domain'] ?: $config['oss_endpoint'];
     } elseif ($storage === 's3') {

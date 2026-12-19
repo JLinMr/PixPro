@@ -27,8 +27,9 @@ RUN echo "display_errors = Off" >> /usr/local/etc/php/conf.d/docker-custom.ini \
 # 设置权限
 RUN chown -R www-data:www-data /var/www/html
 
-# 配置 Apache
-RUN a2enmod rewrite
+# 配置 Apache：启用 rewrite，并允许 .htaccess（挡敏感文件、上传目录禁 PHP）
+RUN a2enmod rewrite \
+    && sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/ s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
 
 # 暴露端口
 EXPOSE 80
