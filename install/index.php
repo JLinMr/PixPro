@@ -122,14 +122,9 @@ APP_URL =
 DEMO_MODE = false
 
 # 密码重置功能（默认关闭）
-# 使用方法：
-# 1. 将下方的 false 改为 true
-# 2. （推荐）设置 PASSWORD_RESET_KEY，重置时必须填写该密钥
-# 3. 访问登录页面，点击「忘记密码」重置密码
-# 4. 重置完成后立即改回 false，并清空 PASSWORD_RESET_KEY
-# 警告：仅开启 ALLOW_PASSWORD_RESET 且未设密钥时，知道用户名即可改密！
+# 使用方法：临时改为 true → 登录页重置 → 立刻改回 false
+# 警告：开启后任何人都可以重置管理员密码！
 ALLOW_PASSWORD_RESET = false
-PASSWORD_RESET_KEY =
 
 # MySQL → SQLite 迁移开关（默认关闭；仅迁移时临时开启，完成后删除 migrate.php）
 ALLOW_MIGRATE = false
